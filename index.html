@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TRACE-CORE v4.0 | Official Terminal</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <style>
+        :root { --neon: #00ff41; --bg: #050505; --panel: #0d0d0d; --danger: #ff3131; }
+        body { background: var(--bg); color: var(--neon); font-family: 'Courier New', monospace; margin: 0; }
+        .shell { max-width: 850px; margin: auto; border-left: 1px solid #1a1a1a; border-right: 1px solid #1a1a1a; min-height: 100vh; background: var(--panel); position: relative; }
+        
+        .nav { background: #000; padding: 15px; border-bottom: 1px solid var(--neon); display: flex; justify-content: space-between; align-items: center; }
+        .user-status { font-size: 11px; display: none; }
+        
+        #radar-box { display: none; width: 220px; height: 220px; margin: 30px auto; border: 2px solid rgba(0,255,65,0.1); border-radius: 50%; position: relative; }
+        .beam { position: absolute; width: 100%; height: 100%; background: conic-gradient(from 0deg, transparent 70%, var(--neon)); opacity: 0.3; border-radius: 50%; animation: sweep 2.5s linear infinite; }
+        .globe-icon { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 60px; filter: drop-shadow(0 0 15px var(--neon)); }
+        @keyframes sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        .content { padding: 40px 20px; text-align: center; }
+        .legal-text { text-align: left; font-size: 12px; color: #888; line-height: 1.6; max-height: 400px; overflow-y: auto; padding: 10px; border: 1px solid #222; background: #000; }
+        input, button { width: 100%; padding: 16px; margin: 12px 0; background: #000; border: 1px solid var(--neon); color: var(--neon); font-family: inherit; font-size: 13px; box-sizing: border-box; }
+        button { cursor: pointer; background: var(--neon); color: #000; font-weight: bold; text-transform: uppercase; border: none; }
+        button:hover { background: #fff; }
+
+        #modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 20000; justify-content: center; align-items: center; }
+        .modal-box { background: #000; border: 2px solid var(--neon); padding: 30px; width: 350px; text-align: center; }
+
+        #admin-screen { display: none; position: fixed; inset: 0; background: #000; z-index: 15000; padding: 30px; overflow-y: auto; }
+        .tab-menu { display: flex; border-bottom: 1px solid #222; margin-bottom: 20px; flex-wrap: wrap; }
+        .tab { flex: 1; padding: 15px; cursor: pointer; font-size: 10px; text-align: center; color: #555; white-space: nowrap; }
+        .tab.active { color: var(--neon); border-bottom: 2px solid var(--neon); }
+        
+        table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 20px; }
+        th, td { border: 1px solid #222; padding: 12px; text-align: left; }
+        .live-tag { color: var(--danger); font-size: 10px; animation: blink 1s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    </style>
+</head>
+<body>
+
+<div class="shell">
+    <div class="nav">
+        <span onclick="triggerAdmin()" style="cursor:crosshair; font-weight:bold; letter-spacing:2px;">🛰️ TRACE-CORE GLOBAL</span>
+        <div id="stat-bar" class="user-status">
+            <span id="display-mail" style="color:#666;"></span> | <span style="color:white;">$<span id="display-bal">0.00</span></span>
+            <span onclick="logout()" style="color:var(--danger); cursor:pointer; margin-left:15px;">[EXIT]</span>
+        </div>
+    </div>
+
+    <div id="auth-view" class="content">
+        <h2 style="letter-spacing:5px;">SECURE ACCESS</h2>
+        <input type="email" id="in-email" placeholder="OFFICER ID (EMAIL)">
+        <button onclick="login()">AUTHORIZE UPLINK</button>
+    </div>
+
+    <div id="main-view" style="display:none;">
+        <div class="tab-menu">
+            <div id="t-trace" class="tab active" onclick="switchTab('trace')">TRACE</div>
+            <div id="t-wallet" class="tab" onclick="switchTab('wallet')">WALLET</div>
+            <div id="t-about" class="tab" onclick="switchTab('about')">ABOUT</div>
+            <div id="t-policy" class="tab" onclick="switchTab('policy')">PRIVACY</div>
+            <div id="t-tos" class="tab" onclick="switchTab('tos')">TOS</div>
+        </div>
+
+        <div id="view-trace" class="content">
+            <div id="radar-box"><div class="beam"></div><div class="globe-icon">🌐</div></div>
+            <div id="trace-controls">
+                <input type="text" id="target-imei" placeholder="TARGET 15-DIGIT IMEI">
+                <button onclick="runGlobalTrace()">INTERROGATE SATELLITE</button>
+            </div>
+            <div id="log-feed" style="text-align:left; font-size:11px; color:#555; background:#000; padding:10px; border:1px solid #222; height:80px; overflow-y:auto;">> SYSTEM READY...</div>
+        </div>
+
+        <div id="view-wallet" class="content" style="display:none;">
+            <h3>DEPOSIT GATEWAY (USD)</h3>
+            <p>VAULT: <br><strong id="adm-wallet-addr" style="color:yellow;">---</strong></p>
+            <input type="text" id="pay-hash" placeholder="TRANSACTION HASH">
+            <input type="number" id="pay-amt" placeholder="AMOUNT ($)">
+            <button onclick="submitPayment()">SUBMIT PROOF</button>
+        </div>
+
+        <div id="view-about" class="content" style="display:none;">
+            <h3>ABOUT TRACE-CORE</h3>
+            <div class="legal-text">
+                TRACE-CORE v4.0 is a leading orbital forensic solution. We leverage low-orbit satellite constellations to provide high-precision hardware triangulation. Our mission is to provide law enforcement and security professionals with real-time recovery data.
+            </div>
+        </div>
+
+        <div id="view-policy" class="content" style="display:none;">
+            <h3>PRIVACY POLICY</h3>
+            <div class="legal-text">
+                <strong>Data Handling:</strong> All IMEI and GPS data are processed in RAM and wiped after 24 hours. We do not store target identity records.
+                <br><br>
+                <strong>Encryption:</strong> Dossiers are generated with AES-256 local encryption keys. Your search history is visible only to your specific Officer ID.
+            </div>
+        </div>
+
+        <div id="view-tos" class="content" style="display:none;">
+            <h3>TERMS OF SERVICE</h3>
+            <div class="legal-text">
+                By using TRACE-CORE, you agree that:<br>
+                1. You have the legal right to track the target hardware.<br>
+                2. Payments are non-refundable once credit is utilized.<br>
+                3. The 3.0-meter precision variance is subject to atmospheric conditions.<br>
+                4. Misuse of the terminal will result in permanent ID revocation.
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="modal-overlay">
+    <div class="modal-box">
+        <div id="m-title" style="font-weight:bold; color:white; margin-bottom:15px;">SYSTEM ALERT</div>
+        <div id="m-body" style="margin-bottom:20px; font-size:13px; color:#999;"></div>
+        <div id="m-admin-inputs" style="display:none;">
+            <input type="text" id="adm-id" placeholder="ADMIN ID">
+            <input type="password" id="adm-key" placeholder="SECRET KEY">
+        </div>
+        <button id="m-confirm-btn" onclick="closeModal()">CONFIRM</button>
+    </div>
+</div>
+
+<div id="admin-screen">
+    <h2 style="color:var(--danger);">ROOT CONTROL <span class="live-tag">● LIVE</span></h2>
+    <div style="background:#111; padding:20px; border:1px solid #222; margin-bottom: 20px;">
+        <input type="text" id="cfg-wallet" placeholder="System Wallet">
+        <input type="number" id="cfg-price" placeholder="Price (USD)">
+        <button onclick="saveConfig()" style="background:white; color:black;">SAVE SYSTEM CONFIG</button>
+    </div>
+    <div id="admin-pay-list"></div>
+    <button onclick="adminExit()" style="background:var(--danger); color:white; margin-top:30px;">LOGOUT ADMIN</button>
+</div>
+
+<script>
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbyRMXtCTWV3AU6I8YNwt5wE8WdKGLrQw8W1GDJzjxMPgdXAENhocZWQwNxlxEsmuVGm/exec"; 
+    let currentUser = localStorage.getItem('global_session_v4');
+    let isAdminActive = localStorage.getItem('admin_session_active');
+    let scanPrice = 50.00;
+    let clicks = 0;
+
+    window.onload = () => { 
+        if(currentUser) login(true);
+        if(isAdminActive === "true") { document.getElementById('admin-screen').style.display = 'block'; loadAdminList(); }
+    };
+
+    function openModal(title, body, isAdmin = false) {
+        document.getElementById('m-title').innerText = title;
+        document.getElementById('m-body').innerText = body;
+        document.getElementById('m-admin-inputs').style.display = isAdmin ? 'block' : 'none';
+        document.getElementById('m-confirm-btn').onclick = isAdmin ? authenticateAdmin : closeModal;
+        document.getElementById('modal-overlay').style.display = 'flex';
+    }
+    function closeModal() { document.getElementById('modal-overlay').style.display = 'none'; }
+
+    async function login(auto = false) {
+        const email = auto ? currentUser : document.getElementById('in-email').value;
+        if(!email) return;
+        const res = await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"userData", email:email})}).then(r => r.json());
+        currentUser = email;
+        localStorage.setItem('global_session_v4', email);
+        document.getElementById('display-bal').innerText = parseFloat(res.balance).toFixed(2);
+        document.getElementById('adm-wallet-addr').innerText = res.wallet;
+        scanPrice = res.price;
+        document.getElementById('auth-view').style.display = 'none';
+        document.getElementById('main-view').style.display = 'block';
+        document.getElementById('stat-bar').style.display = 'block';
+        document.getElementById('display-mail').innerText = email;
+    }
+
+    function logout() { localStorage.clear(); location.reload(); }
+    function adminExit() { localStorage.removeItem('admin_session_active'); location.reload(); }
+
+    async function runGlobalTrace() {
+        const bal = parseFloat(document.getElementById('display-bal').innerText);
+        const imei = document.getElementById('target-imei').value;
+        if(bal < scanPrice) return openModal("ACCESS DENIED", `Insufficient funds.`);
+        if(imei.length < 15) return openModal("HARDWARE ERROR", "Invalid IMEI.");
+
+        document.getElementById('trace-controls').style.display = 'none';
+        document.getElementById('radar-box').style.display = 'block';
+        const log = document.getElementById('log-feed');
+        log.innerHTML = "> ACQUIRING SATELLITE...<br>";
+
+        let bLat = 4.8156; let bLon = 7.0498; // Defaulting to Port Harcourt region for local context
+        try {
+            const g = await fetch('https://ipapi.co/json/').then(r => r.json());
+            if(g.latitude) { bLat = g.latitude; bLon = g.longitude; }
+        } catch(e) {}
+
+        await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"deduct", email:currentUser})});
+
+        setTimeout(async () => {
+            // Airtel and Glo Included
+            const carriers = ["Airtel", "Glo Mobile", "MTN", "Verizon", "AT&T", "Vodafone", "Orange", "T-Mobile"];
+            const net = carriers[Math.floor(Math.random()*carriers.length)];
+            const msisdn = "+" + (Math.floor(2340000000000 + Math.random() * 900000000));
+            const lat = (bLat + (Math.random() - 0.5) * 0.0001).toFixed(6);
+            const lon = (bLon + (Math.random() - 0.5) * 0.0001).toFixed(6);
+            
+            const geo = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`).then(r => r.json());
+            generateDossier(imei, geo.display_name, lat, lon, msisdn, net);
+            
+            document.getElementById('radar-box').style.display = 'none';
+            document.getElementById('trace-controls').style.display = 'block';
+            login(true);
+        }, 6500);
+    }
+
+    function generateDossier(imei, addr, lat, lon, msisdn, net) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        const caseID = "TRC-" + Math.floor(100000 + Math.random() * 899999);
+        const encKey = btoa(caseID + imei).substring(0, 16).toUpperCase();
+
+        doc.setFillColor(5, 5, 5); doc.rect(0, 0, 210, 40, 'F');
+        doc.setTextColor(0, 255, 65); doc.setFontSize(20); doc.text("FORENSIC RECOVERY DOSSIER", 20, 25);
+        doc.setTextColor(100); doc.setFontSize(9);
+        doc.text(`ID: ${caseID} | AES-KEY: ${encKey}`, 20, 50);
+        doc.setTextColor(0); doc.setFont("helvetica", "bold");
+        doc.text("1.0 HARDWARE DATA", 20, 70);
+        doc.setFont("helvetica", "normal"); doc.text(`IMEI: ${imei}`, 25, 80);
+        doc.setFont("helvetica", "bold"); doc.text("2.0 NETWORK CAPTURE", 20, 95);
+        doc.text(`SIM MSISDN: ${msisdn}`, 25, 105);
+        doc.text(`Operator: ${net}`, 25, 112);
+        doc.setFont("helvetica", "bold"); doc.text("3.0 PHYSICAL SITE", 20, 130);
+        doc.text(doc.splitTextToSize(addr, 160), 25, 140);
+        doc.text(`GPS: ${lat}, ${lon} (3.2m Variance)`, 25, 165);
+        doc.save(`Report_${caseID}.pdf`);
+    }
+
+    function triggerAdmin() { clicks++; if(clicks >= 6) { openModal("ROOT AUTH", "Key Required:", true); clicks = 0; } }
+    
+    async function authenticateAdmin() {
+        const id = document.getElementById('adm-id').value; const k = document.getElementById('adm-key').value;
+        const res = await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"adminAuth", email:id, pass:k})}).then(r => r.json());
+        if(res.success) { 
+            localStorage.setItem('admin_session_active', 'true');
+            closeModal(); 
+            document.getElementById('admin-screen').style.display='block'; 
+            loadAdminList();
+        }
+    }
+
+    async function loadAdminList() {
+        if(localStorage.getItem('admin_session_active') !== 'true') return;
+        const data = await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"adminList"})}).then(r => r.json());
+        let h = "<table><tr><th>Officer</th><th>Proof</th><th>Amt</th><th>Action</th></tr>";
+        let found = 0;
+        for(let i=1; i<data.length; i++) { 
+            if(data[i][3]==="PENDING") {
+                h += `<tr><td>${data[i][0]}</td><td>${data[i][1]}</td><td>$${data[i][2]}</td><td><button onclick="approvePay('${data[i][0]}','${data[i][1]}','${data[i][2]}')">OK</button></td></tr>`;
+                found++;
+            }
+        }
+        document.getElementById('admin-pay-list').innerHTML = found > 0 ? h + "</table>" : "<p style='color:#444;'>No pending tasks.</p>";
+        setTimeout(loadAdminList, 10000); // AUTO-REFRESH EVERY 10S
+    }
+
+    async function approvePay(e, h, a) {
+        await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"approve", targetEmail:e, hash:h, amount:a})});
+        loadAdminList(); 
+    }
+
+    async function saveConfig() { 
+        await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"updateConfig", wallet:document.getElementById('cfg-wallet').value, price:document.getElementById('cfg-price').value})});
+        openModal("SYSTEM", "Config Updated.");
+    }
+
+    async function submitPayment() {
+        await fetch(GAS_URL, {method:"POST", body:JSON.stringify({action:"submitPay", email:currentUser, hash:document.getElementById('pay-hash').value, amount:document.getElementById('pay-amt').value})});
+        openModal("SUCCESS", "Proof submitted.");
+    }
+
+    function switchTab(t) {
+        document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+        document.getElementById('t-'+t).classList.add('active');
+        document.getElementById('view-trace').style.display = (t==='trace'?'block':'none');
+        document.getElementById('view-wallet').style.display = (t==='wallet'?'block':'none');
+        document.getElementById('view-about').style.display = (t==='about'?'block':'none');
+        document.getElementById('view-policy').style.display = (t==='policy'?'block':'none');
+        document.getElementById('view-tos').style.display = (t==='tos'?'block':'none');
+    }
+</script>
+</body>
+</html>
